@@ -6,7 +6,7 @@ export function listExpenses({ offset = 0, limit = 50 } = {}) {
   return readResult(
     getSupabase()
       .from('expenses')
-      .select(expenseFields)
+      .select(`${expenseFields}, categories(id, name)`)
       .order('expense_date', { ascending: false })
       .order('id')
       .range(offset, offset + limit - 1),

@@ -10,7 +10,7 @@ body {
   padding: 1rem;
 }
 
-main {
+.auth-shell {
   max-width: 30rem;
   margin: 3rem auto;
   padding: 1.75rem;
@@ -23,7 +23,7 @@ h1, h2 {
   margin: 0;
 }
 
-form, label {
+form, label, fieldset, .form-field {
   display: grid;
   gap: 0.6rem;
 }
@@ -33,14 +33,36 @@ form {
   margin-top: 1rem;
 }
 
-input, button {
+fieldset {
+  min-width: 0;
+  gap: 1rem;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+input, button, select, textarea {
   padding: 0.65rem 0.85rem;
   border: 1px solid #647973;
   border-radius: 0.35rem;
   font: inherit;
 }
 
+input, select, textarea {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  color: inherit;
+  background: white;
+}
+
+textarea {
+  resize: vertical;
+}
+
 button {
+  color: #17342d;
+  background: #f5f8f6;
   cursor: pointer;
 }
 
@@ -50,10 +72,186 @@ button[type='submit'] {
 }
 
 button:disabled {
-  cursor: wait;
-  opacity: 0.75;
+  cursor: default;
+  opacity: 0.6;
+}
+
+a {
+  color: #195549;
+}
+
+:focus-visible {
+  outline: 2px solid #237967;
+  outline-offset: 3px;
 }
 
 [role='alert'] {
   color: #9b2626;
+}
+
+.workspace {
+  max-width: 72rem;
+  margin: 1.5rem auto 3rem;
+}
+
+.workspace-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  padding: 0.9rem 1.2rem;
+  border: 1px solid #ccdad4;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+.brand {
+  font-size: 1.2rem;
+}
+
+.workspace-header nav, .account-actions, .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.workspace-header nav a {
+  padding: 0.45rem 0.7rem;
+  border-radius: 0.35rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.workspace-header nav a:hover, .workspace-header nav a[aria-current='page'] {
+  background: #e4f1ec;
+}
+
+.account-actions {
+  min-width: 0;
+  margin-left: auto;
+}
+
+.account-actions span {
+  overflow-wrap: anywhere;
+}
+
+.workspace main {
+  margin-top: 1.8rem;
+}
+
+.workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.panel {
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid #ccdad4;
+  border-radius: 0.75rem;
+  background: white;
+}
+
+.panel h2 {
+  font-size: 1.2rem;
+}
+
+.form-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.record-list {
+  padding: 0;
+  margin: 0.75rem 0 0;
+  list-style: none;
+}
+
+.record-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid #dce6e0;
+  overflow-wrap: anywhere;
+}
+
+.record-list li:last-child {
+  padding-bottom: 0;
+}
+
+.record-details {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+
+.record-details p {
+  margin: 0.4rem 0 0;
+  white-space: pre-wrap;
+}
+
+.record-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.75rem;
+  color: #476159;
+  font-size: 0.9rem;
+}
+
+.record-controls {
+  display: grid;
+  justify-items: end;
+  gap: 0.35rem;
+  margin-left: auto;
+}
+
+.expense-amount {
+  font-variant-numeric: tabular-nums;
+}
+
+.record-list button, .account-actions button {
+  padding: 0.35rem 0.65rem;
+}
+
+button.danger {
+  color: #912626;
+  border-color: #ac7474;
+  background: #fff;
+}
+
+.notice {
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.35rem;
+}
+
+.notice.success {
+  color: #195549;
+  background: #dcf0e5;
+}
+
+.notice.error {
+  background: #f9e6e6;
+}
+
+@media (max-width: 48rem) {
+  .workspace-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .account-actions {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 24rem) {
+  .form-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

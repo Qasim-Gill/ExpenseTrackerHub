@@ -1,37 +1,76 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import AuthForm from './features/auth/AuthForm.jsx'
 import { useSession } from './features/auth/useSession.js'
+import CategoriesPage from './features/categories/CategoriesPage.jsx'
+import ExpensesPage from './features/expenses/ExpensesPage.jsx'
 import { supabase } from './lib/supabase.js'
+
+function AuthLayout({ children }) {
+  return (
+    <main className="auth-shell">
+      <h1>expenseHub</h1>
+      {children}
+    </main>
+  )
+}
 
 function Account() {
   const session = useSession()
-  const [error, setError] = useState('')
 
-  if (session === undefined) return <p role="status">Loading session…</p>
-  if (!session) return <AuthForm />
+  if (session === undefined) return <AuthLayout><p role="status">Loading session…</p></AuthLayout>
+  if (!session) return <AuthLayout><AuthForm /></AuthLayout>
+  return <Workspace key={session.user.id} email={session.user.email} />
+}
+
+function Workspace({ email }) {
+  const [error, setError] = useState('')
+  const [signingOut, setSigningOut] = useState(false)
+  const [hash, setHash] = useState(() => window.location.hash)
+  const showCategories = hash === '#categories'
+
+  useEffect(() => {
+    const onHashChange = () => setHash(window.location.hash)
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
 
   async function signOut() {
     setError('')
-    const { error } = await supabase.auth.signOut({ scope: 'local' })
-    if (error) setError(error.message)
+    setSigningOut(true)
+    try {
+      const { error } = await supabase.auth.signOut({ scope: 'local' })
+      if (error) throw error
+    } catch (error) {
+      setError(error.message)
+    } finally {
+      setSigningOut(false)
+    }
   }
 
   return (
-    <section>
-      <p>Signed in as {session.user.email}</p>
-      <button onClick={signOut}>Sign out</button>
-      {error && <p role="alert">{error}</p>}
-    </section>
+    <div className="workspace">
+      <header className="workspace-header">
+        <strong className="brand">expenseHub</strong>
+        <nav aria-label="Workspace">
+          <a href="#expenses" aria-current={showCategories ? undefined : 'page'}>Expenses</a>
+          <a href="#categories" aria-current={showCategories ? 'page' : undefined}>Categories</a>
+        </nav>
+        <div className="account-actions">
+          <span>{email}</span>
+          <button onClick={signOut} disabled={signingOut}>{signingOut ? 'Signing out…' : 'Sign out'}</button>
+        </div>
+      </header>
+      {error && <p className="notice error" role="alert">{error}</p>}
+      <main>{showCategories ? <CategoriesPage /> : <ExpensesPage />}</main>
+    </div>
   )
 }
 
 export default function App() {
+  if (supabase) return <Account />
   return (
-    <main>
-      <h1>expenseHub</h1>
-      {supabase ? <Account /> : (
-        <p>Copy <code>.env.example</code> to <code>.env.local</code> and add your Supabase project URL and publishable key to get started.</p>
-      )}
-    </main>
+    <AuthLayout>
+      <p>Copy <code>.env.example</code> to <code>.env.local</code> and add your Supabase project URL and publishable key to get started.</p>
+    </AuthLayout>
   )
 }

@@ -1,6 +1,6 @@
 # expenseHub
 
-JavaScript React starter for tracking personal expenses with Supabase Auth, Postgres, Storage, and Edge Functions. The app includes an email/password screen and a signed-in shell. Use the feature API modules when you build the expense, category, receipt, and report screens.
+JavaScript React app for tracking personal expenses with Supabase Auth, Postgres, Storage, and Edge Functions. Sign in with email and password to manage records on the Categories and Expenses pages. The feature API modules also provide receipt and report helpers.
 
 ## Project layout
 
