@@ -1,0 +1,5 @@
+project_id = "expenseHub"
+
+[functions.export-expenses]
+verify_jwt = true
+entrypoint = "./functions/export-expenses/index.js"
