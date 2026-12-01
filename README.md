@@ -2,6 +2,8 @@
 
 JavaScript React app for tracking personal expenses with Supabase Auth, Postgres, Storage, and Edge Functions. Sign in with email and password to manage records on the Categories and Expenses pages. The feature API modules also provide receipt and report helpers.
 
+The Expenses page searches titles and filters by category and date in Supabase. Sort by date or amount and use the matching count and page controls to browse 20 results at a time.
+
 ## Project layout
 
 ```text

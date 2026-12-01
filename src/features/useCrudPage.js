@@ -11,29 +11,28 @@ export async function listAll(list) {
 }
 
 export function useCrudPage(load) {
-  const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState('')
+  const [result, setResult] = useState(null)
   const [actionError, setActionError] = useState('')
   const [success, setSuccess] = useState('')
   const [pending, setPending] = useState(false)
   const [revision, setRevision] = useState(0)
 
   useEffect(() => {
-    let active = true
-    load().then((result) => {
-      if (active) setData(result)
+    if (!load) return
+    const controller = new AbortController()
+    load(controller.signal).then((data) => {
+      if (!controller.signal.aborted) setResult({ load, revision, data, error: '' })
     }).catch((error) => {
-      if (active) setLoadError(error.message)
-    }).finally(() => {
-      if (active) setLoading(false)
+      if (!controller.signal.aborted) {
+        setResult((previous) => ({ load, revision, data: previous?.data ?? null, error: error.message }))
+      }
     })
-    return () => { active = false }
+    return () => controller.abort()
   }, [load, revision])
 
+  const loading = !!load && (result?.load !== load || result.revision !== revision)
+
   function reload() {
-    setLoadError('')
-    setLoading(true)
     setRevision((current) => current + 1)
   }
 
@@ -59,7 +58,10 @@ export function useCrudPage(load) {
   }
 
   return {
-    data, loading, loadError, actionError, success, pending,
+    data: result?.data ?? null,
+    loading,
+    loadError: loading ? '' : result?.error ?? '',
+    actionError, success, pending,
     reload, mutate, clearFeedback, setActionError,
   }
 }

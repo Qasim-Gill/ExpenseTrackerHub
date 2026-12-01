@@ -1,14 +1,18 @@
-import { useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { listCategories } from '../categories/api.js'
 import { listAll, useCrudPage } from '../useCrudPage.js'
-import { createExpense, deleteExpense, listExpenses, updateExpense } from './api.js'
+import { createExpense, deleteExpense, EXPENSE_PAGE_SIZE, fetchExpenses, updateExpense } from './api.js'
+import ExpenseFilters from './ExpenseFilters.jsx'
 
-const loadExpenses = async () => {
-  const [expenses, categories] = await Promise.all([
-    listAll(listExpenses),
-    listAll(listCategories),
-  ])
-  return { expenses, categories }
+const loadCategories = () => listAll(listCategories)
+const initialQuery = {
+  search: '',
+  categoryId: '',
+  startDate: '',
+  endDate: '',
+  sortField: 'expense_date',
+  ascending: false,
+  page: 0,
 }
 
 const amountFormat = new Intl.NumberFormat(undefined, {
@@ -30,13 +34,48 @@ function describeError(error) {
 }
 
 export default function ExpensesPage() {
-  const page = useCrudPage(loadExpenses)
+  const [search, setSearch] = useState('')
+  const [query, setQuery] = useState(initialQuery)
+  const trimmedSearch = search.trim()
+  const searchPending = trimmedSearch !== query.search
+  const invalidDates = !!query.startDate && !!query.endDate && query.startDate > query.endDate
+  const loadExpenses = useCallback((signal) => fetchExpenses(query, signal), [query])
+  const page = useCrudPage(searchPending || invalidDates ? null : loadExpenses)
+  const { data: categories, loading: categoriesLoading, loadError: categoriesError, reload: reloadCategories } =
+    useCrudPage(loadCategories)
   const [editing, setEditing] = useState(null)
   const [draft, setDraft] = useState(newExpense)
   const titleInput = useRef(null)
-  const categories = page.data?.categories
-  const expenses = page.data?.expenses
-  const busy = page.pending || page.loading
+  const count = page.data?.count ?? 0
+  const totalPages = Math.ceil(count / EXPENSE_PAGE_SIZE)
+  const lastPage = Math.max(0, totalPages - 1)
+  const currentResult = !searchPending && !invalidDates && !page.loading && !page.loadError && page.data
+  const clamping = !!currentResult && query.page > lastPage
+  const loading = searchPending || page.loading || clamping
+  const filtered = query.search || query.categoryId || query.startDate || query.endDate
+  const busy = page.pending || loading
+
+  useEffect(() => {
+    if (!searchPending) return
+    const timer = setTimeout(() => {
+      setQuery((current) => ({ ...current, search: trimmedSearch, page: 0 }))
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [searchPending, trimmedSearch])
+
+  useEffect(() => {
+    if (clamping) {
+      setQuery((current) => current === query ? { ...current, page: lastPage } : current)
+    }
+  }, [clamping, lastPage, query])
+
+  function changeFilters(changes) {
+    setQuery((current) => ({ ...current, ...changes, page: 0 }))
+  }
+
+  function goToPage(index) {
+    setQuery((current) => ({ ...current, page: index }))
+  }
 
   function change(event) {
     const { name, value } = event.target
@@ -96,10 +135,17 @@ export default function ExpensesPage() {
       {page.pending && <p role="status">Saving changes…</p>}
       {page.success && <p className="notice success" role="status">{page.success}</p>}
       {page.actionError && <p className="notice error" role="alert">{page.actionError}</p>}
-      <div className="workspace-grid">
+      <div className="workspace-grid expense-workspace">
         <section className="panel" aria-labelledby="expense-form-heading">
           <h2 id="expense-form-heading">{editing ? 'Edit expense' : 'New expense'}</h2>
-          {!page.loading && categories?.length === 0 && (
+          {categoriesLoading && <p role="status">Loading categories…</p>}
+          {categoriesError && (
+            <div>
+              <p role="alert">Could not load categories. {categoriesError}</p>
+              <button onClick={reloadCategories}>Retry categories</button>
+            </div>
+          )}
+          {!categoriesLoading && !categoriesError && categories?.length === 0 && (
             <p>Create a <a href="#categories">category</a> to add your first expense.</p>
           )}
           <form onSubmit={submit}>
@@ -130,44 +176,74 @@ export default function ExpensesPage() {
                 <textarea name="description" value={draft.description} onChange={change} rows={3} />
               </label>
               <div className="actions">
-                <button type="submit" disabled={busy || !categories?.length}>{editing ? 'Save expense' : 'Add expense'}</button>
-                {editing && <button type="button" disabled={busy} onClick={resetForm}>Cancel</button>}
+                <button type="submit" disabled={page.pending || categoriesLoading || !categories?.length}>{editing ? 'Save expense' : 'Add expense'}</button>
+                {editing && <button type="button" disabled={page.pending} onClick={resetForm}>Cancel</button>}
               </div>
             </fieldset>
           </form>
         </section>
-        <section className="panel" aria-labelledby="expense-list-heading" aria-busy={page.loading}>
+        <section className="panel" aria-labelledby="expense-list-heading">
           <h2 id="expense-list-heading">Your expenses</h2>
-          {page.loading && <p role="status">Loading expenses…</p>}
-          {page.loadError && (
+          <ExpenseFilters
+            search={search}
+            setSearch={setSearch}
+            query={query}
+            categories={categories}
+            changeFilters={changeFilters}
+            invalidDates={invalidDates}
+          />
+          {loading && !invalidDates && <p role="status">Loading expenses…</p>}
+          {!invalidDates && !loading && page.loadError && (
             <div>
-              <p role="alert">Could not load expenses and categories. {page.loadError}</p>
+              <p role="alert">Could not load expenses. {page.loadError}</p>
               <button onClick={page.reload}>Retry</button>
             </div>
           )}
-          {!page.loading && !page.loadError && expenses?.length === 0 && <p>No expenses yet.</p>}
-          {!!expenses?.length && (
-            <ul className="record-list">
-              {expenses.map((expense) => (
-                <li key={expense.id}>
-                  <div className="record-details">
-                    <strong>{expense.title}</strong>
-                    <div className="record-meta">
-                      <span>{expense.categories?.name}</span>
-                      <time dateTime={expense.expense_date}>{expense.expense_date}</time>
-                    </div>
-                    {expense.description && <p>{expense.description}</p>}
-                  </div>
-                  <div className="record-controls">
-                    <strong className="expense-amount">{amountFormat.format(expense.amount)}</strong>
-                    <div className="actions">
-                      <button disabled={busy} aria-label={`Edit ${expense.title}`} onClick={() => edit(expense)}>Edit</button>
-                      <button disabled={busy} className="danger" aria-label={`Delete ${expense.title}`} onClick={() => remove(expense)}>Delete</button>
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
+          {currentResult && !clamping && (
+            <>
+              <p className="matching-count" role="status">{count} matching {count === 1 ? 'expense' : 'expenses'}</p>
+              {count === 0 ? <p>{filtered ? 'No expenses match your filters.' : 'No expenses yet.'}</p> : (
+                <div className="expense-table-scroll" role="region" aria-label="Matching expenses" tabIndex={0}>
+                  <table className="expense-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Title</th>
+                        <th scope="col">Category</th>
+                        <th scope="col" className="expense-amount">Amount (PKR)</th>
+                        <th scope="col">Date</th>
+                        <th scope="col">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {page.data.expenses.map((expense) => (
+                        <tr key={expense.id}>
+                          <th scope="row">
+                            {expense.title}
+                            {expense.description && <span className="expense-description">{expense.description}</span>}
+                          </th>
+                          <td>{expense.categories?.name}</td>
+                          <td className="expense-amount">{amountFormat.format(expense.amount)}</td>
+                          <td><time dateTime={expense.expense_date}>{expense.expense_date}</time></td>
+                          <td>
+                            <div className="actions">
+                              <button disabled={busy} aria-label={`Edit ${expense.title}`} onClick={() => edit(expense)}>Edit</button>
+                              <button disabled={busy} className="danger" aria-label={`Delete ${expense.title}`} onClick={() => remove(expense)}>Delete</button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          )}
+          {!invalidDates && !page.loadError && totalPages > 0 && (
+            <nav className="expense-pagination" aria-label="Expense pages">
+              <button disabled={busy || query.page === 0} onClick={() => goToPage(query.page - 1)}>Previous</button>
+              <span>Page {Math.min(query.page + 1, totalPages)} of {totalPages}</span>
+              <button disabled={busy || query.page >= lastPage} onClick={() => goToPage(query.page + 1)}>Next</button>
+            </nav>
           )}
         </section>
       </div>

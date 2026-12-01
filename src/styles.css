@@ -187,36 +187,88 @@ a {
   padding-bottom: 0;
 }
 
-.record-details {
-  flex: 1 1 11rem;
-  min-width: 0;
+.expense-workspace {
+  grid-template-columns: minmax(0, 19rem) minmax(0, 1fr);
 }
 
-.record-details p {
-  margin: 0.4rem 0 0;
-  white-space: pre-wrap;
+.expense-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.8rem;
+  margin-top: 1rem;
 }
 
-.record-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem 0.75rem;
-  color: #476159;
+.expense-filters label, .matching-count {
   font-size: 0.9rem;
 }
 
-.record-controls {
-  display: grid;
-  justify-items: end;
-  gap: 0.35rem;
-  margin-left: auto;
+.matching-count {
+  margin: 1rem 0 0.55rem;
+  color: #476159;
+}
+
+.expense-table-scroll {
+  overflow-x: auto;
+  border: 1px solid #dce6e0;
+  border-radius: 0.35rem;
+}
+
+.expense-table {
+  width: 100%;
+  min-width: 35rem;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.expense-table th, .expense-table td {
+  padding: 0.6rem 0.7rem;
+  vertical-align: top;
+}
+
+.expense-table thead {
+  background: #f0f5f2;
+}
+
+.expense-table tbody tr {
+  border-top: 1px solid #dce6e0;
+}
+
+.expense-table tbody th, .expense-table tbody td:nth-child(2) {
+  overflow-wrap: anywhere;
+}
+
+.expense-table .actions, .expense-table time, .expense-amount {
+  white-space: nowrap;
+}
+
+.expense-table .actions {
+  flex-wrap: nowrap;
+}
+
+.expense-description {
+  display: block;
+  margin-top: 0.25rem;
+  color: #476159;
+  font-size: 0.85rem;
+  font-weight: normal;
+  white-space: pre-wrap;
 }
 
 .expense-amount {
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-.record-list button, .account-actions button {
+.expense-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+}
+
+.record-list button, .account-actions button, .expense-table button, .expense-pagination button {
   padding: 0.35rem 0.65rem;
 }
 
@@ -238,6 +290,12 @@ button.danger {
 
 .notice.error {
   background: #f9e6e6;
+}
+
+@media (max-width: 60rem) {
+  .expense-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 48rem) {
