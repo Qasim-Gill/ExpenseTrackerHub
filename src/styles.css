@@ -407,6 +407,11 @@ button.danger {
   margin: 0.25rem 0 0;
 }
 
+.report-panel {
+  max-width: 34rem;
+  margin-top: 1rem;
+}
+
 @media (max-width: 60rem) {
   .expense-workspace {
     grid-template-columns: minmax(0, 1fr);

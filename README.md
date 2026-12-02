@@ -6,6 +6,8 @@ The Expenses page searches titles and filters by category and date in Supabase. 
 
 The Dashboard shows monthly spending in PKR, the transaction count, the largest expense, category totals, and the five most recent expenses in the selected month.
 
+The Reports page downloads a CSV for an inclusive date range. Each export contains up to 500 of the signed-in user's expenses.
+
 ## Project layout
 
 ```text
@@ -29,6 +31,7 @@ expenseHub/
     config.toml
     migrations/       # Tables, row policies, private bucket, and report function
     functions/
+      generate-expense-report/
       export-expenses/
         index.js
 ```
@@ -53,10 +56,11 @@ Create a Supabase project and install the Supabase CLI. Run these commands from 
 supabase login
 supabase link --project-ref YOUR_PROJECT_REF
 supabase db push
-supabase functions deploy export-expenses
+supabase secrets set APP_PUBLISHABLE_KEY=YOUR_PROJECT_PUBLISHABLE_KEY
+supabase functions deploy generate-expense-report
 ```
 
-The migrations create user-owned tables, enable row-level security, install the private receipt bucket, and add the monthly spending function. The CSV Edge Function uses the signed-in user's token, so database row policies still apply to its queries. Supabase supplies the function's environment variables. [Database migrations](https://supabase.com/docs/guides/local-development/database-migrations) · [Edge Function environment variables](https://supabase.com/docs/guides/functions/secrets)
+The migrations create user-owned tables, enable row-level security, install the private receipt bucket, and add the monthly spending functions. The CSV Edge Function uses the signed-in user's token, so database row policies still apply to its queries. Supabase supplies the project URL at runtime. `APP_PUBLISHABLE_KEY` uses the same project key as the frontend. [Database migrations](https://supabase.com/docs/guides/local-development/database-migrations) · [Edge Function environment variables](https://supabase.com/docs/guides/functions/secrets)
 
 ## Feature APIs
 
@@ -65,7 +69,7 @@ The migrations create user-owned tables, enable row-level security, install the 
 | Categories | List, create, rename, and delete. Move or delete all expenses in a category before deleting it. |
 | Expenses | List, create, edit, and delete. Pass `category_id`, `title`, `amount`, and `expense_date` (YYYY-MM-DD). `description` and `receipt_path` are optional. The amount is stored to two decimal places in one currency. |
 | Receipts | Attach or replace from the expense form. Use **View receipt** to open a signed link valid for 60 seconds, or **Remove receipt** to detach the file. JPEG, PNG, and PDF files up to 5 MiB (5,242,880 bytes) are allowed. |
-| Reports | Pass a month such as `2026-12` to `getMonthlySpending` for counts and totals by category. `exportMonthlyExpenses` returns a CSV Blob for the UI to download. |
+| Reports | `exportExpenseReport(start, end)` invokes the Edge Function and returns a CSV Blob. Select dates and click **Download CSV** on the Reports page. |
 
 After connecting, use two accounts to check that the second account cannot read or change the first account's expense rows, open its receipt paths, or include its expenses in a CSV export.
 
@@ -88,3 +92,11 @@ The expense row holds one active receipt key. To replace a receipt, the app uplo
 ## Dashboard and database function
 
 React sends the first and last dates of the selected month to `get_expense_summary` through `supabase.rpc()`. PostgreSQL computes the sum, count, maximum, and category totals. A separate query returns up to five rows from the same date range. Both calls use the signed-in session. The summary function runs with `SECURITY INVOKER`, so existing row-level security applies. [Supabase database functions](https://supabase.com/docs/guides/database/functions)
+
+## CSV reports
+
+`generate-expense-report` accepts a POST body with `start_date` and `end_date` as `YYYY-MM-DD` dates. The gateway verifies the JWT. The handler checks the user with `auth.getUser()` and forwards the caller's token to the Data API. The request body supplies only the date range.
+
+The query orders by expense date and ID and requests at most 501 rows. The extra row detects an oversized report, and the exact count protects against a lower Data API limit silently trimming the CSV. Keep the Data API maximum at 501 or higher. Invalid dates return 400, unsigned requests return 401, and ranges matching more than 500 expenses return 413. A valid range with zero expenses downloads the header row.
+
+The result includes `Title,Category,Amount,Date`. Quoting preserves commas, quotes, and newlines. A leading apostrophe neutralizes formula-like values in spreadsheets. The browser downloads the response as `expenses.csv` and releases the temporary object URL. [Invoking Edge Functions](https://supabase.com/docs/reference/javascript/functions-invoke)

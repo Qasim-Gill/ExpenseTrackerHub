@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { csvCell } from '../_shared/csv.js'
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -9,13 +10,6 @@ const headers = {
 
 function fail(message, status) {
   return Response.json({ error: message }, { status, headers })
-}
-
-function csvCell(value) {
-  const text = String(value ?? '')
-  // Keep user-entered text from being evaluated as a spreadsheet formula.
-  const escaped = /^[\t\r\n]|^\s*[=+\-@＝＋－＠]/u.test(text) ? `'${text}` : text
-  return `"${escaped.replaceAll('"', '""')}"`
 }
 
 Deno.serve(async (request) => {

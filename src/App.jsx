@@ -5,6 +5,7 @@ import CategoriesPage from './features/categories/CategoriesPage.jsx'
 import DashboardPage from './features/dashboard/DashboardPage.jsx'
 import ExpensesPage from './features/expenses/ExpensesPage.jsx'
 import { useReceiptCleanup } from './features/receipts/useReceiptCleanup.js'
+import ReportsPage from './features/reports/ReportsPage.jsx'
 import { supabase } from './lib/supabase.js'
 
 function AuthLayout({ children }) {
@@ -31,6 +32,8 @@ function Workspace({ userId, email }) {
   const [hash, setHash] = useState(() => window.location.hash)
   const showDashboard = hash === '#dashboard'
   const showCategories = hash === '#categories'
+  const showReports = hash === '#reports'
+  const showExpenses = !showDashboard && !showCategories && !showReports
 
   useEffect(() => {
     const onHashChange = () => setHash(window.location.hash)
@@ -57,8 +60,9 @@ function Workspace({ userId, email }) {
         <strong className="brand">expenseHub</strong>
         <nav aria-label="Workspace">
           <a href="#dashboard" aria-current={showDashboard ? 'page' : undefined}>Dashboard</a>
-          <a href="#expenses" aria-current={showDashboard || showCategories ? undefined : 'page'}>Expenses</a>
+          <a href="#expenses" aria-current={showExpenses ? 'page' : undefined}>Expenses</a>
           <a href="#categories" aria-current={showCategories ? 'page' : undefined}>Categories</a>
+          <a href="#reports" aria-current={showReports ? 'page' : undefined}>Reports</a>
         </nav>
         <div className="account-actions">
           <span>{email}</span>
@@ -69,7 +73,8 @@ function Workspace({ userId, email }) {
       <main>
         {showDashboard && <DashboardPage />}
         {showCategories && <CategoriesPage />}
-        {!showDashboard && !showCategories && <ExpensesPage receiptCleanup={receiptCleanup} />}
+        {showReports && <ReportsPage />}
+        {showExpenses && <ExpensesPage receiptCleanup={receiptCleanup} />}
       </main>
     </div>
   )

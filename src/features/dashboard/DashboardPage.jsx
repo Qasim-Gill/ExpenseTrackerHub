@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { currentMonth } from '../../lib/dates.js'
 import { useCrudPage } from '../useCrudPage.js'
 import { fetchDashboard } from './api.js'
 
@@ -10,11 +11,6 @@ const pkr = new Intl.NumberFormat('en-PK', {
   maximumFractionDigits: 2,
 })
 const numbers = new Intl.NumberFormat('en-PK')
-
-function currentMonth() {
-  const today = new Date()
-  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`
-}
 
 function MonthSummary({ summary }) {
   const metrics = [
