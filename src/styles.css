@@ -318,6 +318,95 @@ button.danger {
   justify-self: start;
 }
 
+.dashboard-header, .dashboard-bar-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.8rem;
+}
+
+.dashboard-add {
+  padding: 0.55rem 0.85rem;
+  border-radius: 0.35rem;
+  color: white;
+  background: #195549;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.dashboard-add:hover {
+  background: #113f35;
+}
+
+.dashboard-month {
+  max-width: 15rem;
+  margin: 1rem 0;
+}
+
+.dashboard-metrics, .dashboard-details {
+  display: grid;
+  align-items: start;
+  gap: 1rem;
+}
+
+.dashboard-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  margin: 0 0 1rem;
+}
+
+.dashboard-metric {
+  border-top: 3px solid #43967f;
+}
+
+.dashboard-metric dt, .dashboard-recent p {
+  color: #476159;
+  font-size: 0.9rem;
+}
+
+.dashboard-metric dd {
+  margin: 0.4rem 0 0;
+  font-size: clamp(1.35rem, 2.4vw, 2rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-details {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+}
+
+.dashboard-breakdown {
+  display: grid;
+  gap: 0.8rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-bar-label span, .dashboard-recent li {
+  overflow-wrap: anywhere;
+}
+
+.dashboard-bar-track {
+  height: 0.55rem;
+  margin-top: 0.3rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: #e4f1ec;
+}
+
+.dashboard-bar-track div {
+  height: 100%;
+  border-radius: inherit;
+  background: #237967;
+}
+
+.dashboard-recent p {
+  margin: 0.25rem 0 0;
+}
+
 @media (max-width: 60rem) {
   .expense-workspace {
     grid-template-columns: minmax(0, 1fr);
@@ -331,6 +420,16 @@ button.danger {
 
   .account-actions {
     margin-left: 0;
+  }
+
+  .dashboard-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 34rem) {
+  .dashboard-metrics {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

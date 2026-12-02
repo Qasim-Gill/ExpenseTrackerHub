@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import AuthForm from './features/auth/AuthForm.jsx'
 import { useSession } from './features/auth/useSession.js'
 import CategoriesPage from './features/categories/CategoriesPage.jsx'
+import DashboardPage from './features/dashboard/DashboardPage.jsx'
 import ExpensesPage from './features/expenses/ExpensesPage.jsx'
 import { useReceiptCleanup } from './features/receipts/useReceiptCleanup.js'
 import { supabase } from './lib/supabase.js'
@@ -28,6 +29,7 @@ function Workspace({ userId, email }) {
   const [error, setError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
   const [hash, setHash] = useState(() => window.location.hash)
+  const showDashboard = hash === '#dashboard'
   const showCategories = hash === '#categories'
 
   useEffect(() => {
@@ -54,7 +56,8 @@ function Workspace({ userId, email }) {
       <header className="workspace-header">
         <strong className="brand">expenseHub</strong>
         <nav aria-label="Workspace">
-          <a href="#expenses" aria-current={showCategories ? undefined : 'page'}>Expenses</a>
+          <a href="#dashboard" aria-current={showDashboard ? 'page' : undefined}>Dashboard</a>
+          <a href="#expenses" aria-current={showDashboard || showCategories ? undefined : 'page'}>Expenses</a>
           <a href="#categories" aria-current={showCategories ? 'page' : undefined}>Categories</a>
         </nav>
         <div className="account-actions">
@@ -63,7 +66,11 @@ function Workspace({ userId, email }) {
         </div>
       </header>
       {error && <p className="notice error" role="alert">{error}</p>}
-      <main>{showCategories ? <CategoriesPage /> : <ExpensesPage receiptCleanup={receiptCleanup} />}</main>
+      <main>
+        {showDashboard && <DashboardPage />}
+        {showCategories && <CategoriesPage />}
+        {!showDashboard && !showCategories && <ExpensesPage receiptCleanup={receiptCleanup} />}
+      </main>
     </div>
   )
 }

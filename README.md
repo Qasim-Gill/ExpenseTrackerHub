@@ -4,6 +4,8 @@ JavaScript React app for tracking personal expenses with Supabase Auth, Postgres
 
 The Expenses page searches titles and filters by category and date in Supabase. Sort by date or amount and use the matching count and page controls to browse 20 results at a time.
 
+The Dashboard shows monthly spending in PKR, the transaction count, the largest expense, category totals, and the five most recent expenses in the selected month.
+
 ## Project layout
 
 ```text
@@ -19,6 +21,7 @@ expenseHub/
     features/
       auth/           # Sign-up, sign-in, and session state
       categories/     # Category CRUD
+      dashboard/      # Monthly summary and recent expenses
       expenses/       # Expense CRUD
       receipts/       # Private receipt uploads and downloads
       reports/        # Monthly spending and CSV export
@@ -81,3 +84,7 @@ The original migration installs the bucket and its object policies. `supabase/co
 Every policy applies to authenticated users in the `receipts` bucket. Uploads create a new UUID key with `upsert: false`, so they need only INSERT permission. A signed link grants access to anyone who has it until it expires. Test with two normal user sessions because elevated credentials bypass these policies. [Supabase Storage access control](https://supabase.com/docs/guides/storage/security/access-control)
 
 The expense row holds one active receipt key. To replace a receipt, the app uploads a new object, switches the row to the new key, and then removes the old object. Removing a receipt clears the row's key first. Deleting an expense removes its row first. If a cleanup request fails, **Retry receipt cleanup** remains available in the same browser tab after a refresh. The retry checks the row again before deleting a file.
+
+## Dashboard and database function
+
+React sends the first and last dates of the selected month to `get_expense_summary` through `supabase.rpc()`. PostgreSQL computes the sum, count, maximum, and category totals. A separate query returns up to five rows from the same date range. Both calls use the signed-in session. The summary function runs with `SECURITY INVOKER`, so existing row-level security applies. [Supabase database functions](https://supabase.com/docs/guides/database/functions)
