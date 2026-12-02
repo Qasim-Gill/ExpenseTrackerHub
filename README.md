@@ -1,102 +1,115 @@
 # expenseHub
 
-JavaScript React app for tracking personal expenses with Supabase Auth, Postgres, Storage, and Edge Functions. Sign in with email and password to manage records on the Categories and Expenses pages. The feature API modules also provide receipt and report helpers.
+expenseHub is a personal expense tracker built with **React, JavaScript, Vite, and Supabase**. Sign in to manage categories and expenses in PKR, attach private receipts, review monthly spending, and download CSV reports.
 
-The Expenses page searches titles and filters by category and date in Supabase. Sort by date or amount and use the matching count and page controls to browse 20 results at a time.
+I built this project to practice using **Supabase Auth, Postgres, the Data API, row-level security, Storage, SQL functions, Edge Functions, and the Supabase CLI** together in one application.
 
-The Dashboard shows monthly spending in PKR, the transaction count, the largest expense, category totals, and the five most recent expenses in the selected month.
+## Features
 
-The Reports page downloads a CSV for an inclusive date range. Each export contains up to 500 of the signed-in user's expenses.
+| Area | What you can do |
+| --- | --- |
+| Account | Sign up or sign in with email and password, stay signed in across refreshes, and sign out. |
+| Categories | Create, rename, and delete your own categories. A category stays in place while expenses reference it. |
+| Expenses | Create, edit, and delete expenses. Search by title, filter by category or date range, and sort by date or amount. The list shows 20 rows at a time and the exact matching count. |
+| Receipts | Attach, replace, preview, and remove one private receipt per expense. JPEG, PNG, and PDF files up to 5 MiB are supported. |
+| Dashboard | Choose a month to see total spending, transaction count, the largest expense, a category chart, and the five most recent expenses. An empty month shows zero totals. |
+| Reports | Pick an inclusive date range and download up to 500 matching expenses as `expenses.csv`. |
 
-## Project layout
+## How expenseHub uses Supabase
 
-```text
-expenseHub/
-  .env.example
-  index.html
-  src/
-    App.jsx
-    main.jsx
-    styles.css
-    lib/
-      supabase.js
-    features/
-      auth/           # Sign-up, sign-in, and session state
-      categories/     # Category CRUD
-      dashboard/      # Monthly summary and recent expenses
-      expenses/       # Expense CRUD
-      receipts/       # Private receipt uploads and downloads
-      reports/        # Monthly spending and CSV export
-  supabase/
-    config.toml
-    migrations/       # Tables, row policies, private bucket, and report function
-    functions/
-      generate-expense-report/
-      export-expenses/
-        index.js
+```mermaid
+flowchart LR
+  App["React app and Supabase JS"] --> Auth["Supabase Auth"]
+  App --> API["Data API"]
+  App --> Storage["Private receipts bucket"]
+  App --> Edge["CSV Edge Function"]
+  Edge --> API
+  API --> DB["Postgres and row-level security"]
+  Storage --> DB
 ```
 
-## Run the frontend
+| Supabase feature | Implementation |
+| --- | --- |
+| **Auth** | Uses `signUp()`, `signInWithPassword()`, `onAuthStateChange()`, and `signOut()`. The app prompts for email confirmation when the project requires it and shows the workspace after a session is available. Application rows reference the built-in `auth.users` table. |
+| **Postgres** | Owns the `categories` and `expenses` tables, with generated UUIDs, foreign keys, indexes, and validation constraints. Amounts use `numeric(12,2)` and expense dates use `date`. A composite foreign key ensures an expense can reference only a category owned by the same user. |
+| **Row-level security** | `categories_own` and `expenses_own` restrict CRUD to rows where `user_id = auth.uid()`. Postgres defaults the owner on inserts. The `USING` rules control access to existing rows and the `WITH CHECK` rules validate inserted or updated rows. |
+| **Data API** | The Supabase JavaScript SDK runs CRUD and relationship queries. Expense search is debounced by 300 ms and uses `ilike` on titles. Date and category filters, stable sorting, exact counts, and page ranges all run in Supabase. |
+| **Storage** | The private `receipts` bucket enforces file type and size limits. Separate policies on `storage.objects` control access to receipt files. Owners can generate a signed preview URL valid for 60 seconds. |
+| **SQL functions and RPC** | The Dashboard invokes `get_expense_summary(start_date, end_date)` with `supabase.rpc()`. Postgres calculates the full month's totals and category breakdown. A separate query fetches the five newest expenses. The repo also includes the category-level `monthly_spending(month_start)` helper. Both functions use `SECURITY INVOKER` so the caller's RLS policies apply. |
+| **Edge Functions** | The Reports page invokes `generate-expense-report` on Supabase's Deno-compatible Edge Runtime. It validates the caller, forwards the user's JWT to the Data API, and generates the CSV. |
+| **CLI and configuration** | Versioned SQL files define the database setup. `supabase/config.toml` defines the current Storage settings and function entry points. The CLI applies migrations, syncs bucket settings, sets function environment variables, and deploys Edge Functions. |
 
-Use Node.js 22.12+ or Node.js 24 LTS. From the project folder in PowerShell, run:
+### Private receipt workflow
 
-```powershell
-npm install
-Copy-Item .env.example .env.local
+Each expense stores one active `receipt_path` in the form `<user-uuid>/<expense-uuid>/<file-uuid>.<extension>`. The upload policy checks the user folder and verifies that the expense exists and belongs to the caller. The read and delete policies check the folder and the object's `owner_id`. Signed URLs grant temporary access to whoever holds the link. [Supabase Storage access control](https://supabase.com/docs/guides/storage/security/access-control)
+
+Replacing a receipt uploads to a fresh key with `upsert: false`, updates the expense's key, and then removes the old object. Removing a receipt clears its key first. Deleting an expense removes the row before cleaning up its file. If a write response is ambiguous, the app rereads the row before deleting an object. Failed cleanup can be retried in the same browser tab, including after a refresh.
+
+### CSV export workflow
+
+The form sends `start_date` and `end_date` as `YYYY-MM-DD`. The SDK sends the project publishable key in `apikey` and the user's access token in `Authorization`. The gateway verifies the JWT and the handler resolves the user through `auth.getUser()`. The handler queries expenses using that same token, so Postgres still enforces RLS. [Supabase authorization headers](https://supabase.com/docs/guides/functions/auth-headers)
+
+The function requests up to 501 rows and uses an exact count to detect oversized or incomplete results. Invalid dates return HTTP `400`, signed-out requests return `401`, and ranges with more than 500 expenses return `413`. It quotes commas, quotes, and newlines, and prefixes formula-like text with an apostrophe. The browser downloads `Title,Category,Amount,Date` as a CSV, with a header row for an empty range.
+
+## Run locally
+
+Use **Node.js 22.12+ or 24 LTS**, npm, and a hosted Supabase project. Run the commands from the repository root. The Supabase CLI is included as a development dependency.
+
+### Configure Supabase
+
+For a fresh Supabase project, enable the Email provider. If email confirmation is enabled, set the Auth **Site URL** to the URL where you will run Vite, typically `http://localhost:5173`. Copy the project URL and publishable key from Supabase's **Connect** dialog.
+
+```bash
+npm ci
+npx supabase login
+npx supabase link --project-ref YOUR_PROJECT_REF
+npx supabase db push --remote
+npx supabase seed buckets --remote
+npx supabase secrets set APP_PUBLISHABLE_KEY=YOUR_PROJECT_PUBLISHABLE_KEY
+npx supabase functions deploy generate-expense-report --use-api
+```
+
+The initial migration creates the `receipts` bucket and its policies. `seed buckets --remote` applies the current settings from `supabase/config.toml`. The CSV function needs a Data API row limit of at least **501**. The repo declares **1,000** for local development, and the hosted project's **Max rows** setting controls the deployed Data API. [Supabase CLI and migrations](https://supabase.com/docs/guides/local-development/database-migrations)
+
+### Start the frontend
+
+Create `.env.local` from [`.env.example`](.env.example) and fill in the values for the same project. Both browser variables use public project configuration. Keep privileged keys and the database password outside Vite environment variables and Git.
+
+```dotenv
+VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=YOUR_PROJECT_PUBLISHABLE_KEY
+```
+
+```bash
 npm run dev
 ```
 
-With empty environment values, the app displays the setup screen. To connect it, copy your Project URL and publishable key from the Supabase Connect dialog into `.env.local`, then restart Vite. Keep service-role and secret keys out of the frontend. If email confirmation is enabled, set your Supabase Auth Site URL to the Vite URL for local development. [Supabase Auth for React](https://supabase.com/docs/guides/auth/quickstarts/react)
+Open the local URL printed by Vite, create an account, and add a category before creating your first expense. Run `npm run build` to generate the production files in `dist/` and `npm run preview` to serve that build locally.
 
-## Set up the backend
+## Repository guide
 
-Create a Supabase project and install the Supabase CLI. Run these commands from the repository root and replace `YOUR_PROJECT_REF` with your project's reference:
-
-```powershell
-supabase login
-supabase link --project-ref YOUR_PROJECT_REF
-supabase db push
-supabase secrets set APP_PUBLISHABLE_KEY=YOUR_PROJECT_PUBLISHABLE_KEY
-supabase functions deploy generate-expense-report
-```
-
-The migrations create user-owned tables, enable row-level security, install the private receipt bucket, and add the monthly spending functions. The CSV Edge Function uses the signed-in user's token, so database row policies still apply to its queries. Supabase supplies the project URL at runtime. `APP_PUBLISHABLE_KEY` uses the same project key as the frontend. [Database migrations](https://supabase.com/docs/guides/local-development/database-migrations) · [Edge Function environment variables](https://supabase.com/docs/guides/functions/secrets)
-
-## Feature APIs
-
-| Module | What the starter provides |
+| Path | What's there |
 | --- | --- |
-| Categories | List, create, rename, and delete. Move or delete all expenses in a category before deleting it. |
-| Expenses | List, create, edit, and delete. Pass `category_id`, `title`, `amount`, and `expense_date` (YYYY-MM-DD). `description` and `receipt_path` are optional. The amount is stored to two decimal places in one currency. |
-| Receipts | Attach or replace from the expense form. Use **View receipt** to open a signed link valid for 60 seconds, or **Remove receipt** to detach the file. JPEG, PNG, and PDF files up to 5 MiB (5,242,880 bytes) are allowed. |
-| Reports | `exportExpenseReport(start, end)` invokes the Edge Function and returns a CSV Blob. Select dates and click **Download CSV** on the Reports page. |
+| [`src/features/`](src/features/) | Auth, categories, expenses, receipts, dashboard, and reports. |
+| [`src/lib/supabase.js`](src/lib/supabase.js) | Shared Supabase client and SDK result handling. |
+| [`supabase/config.toml`](supabase/config.toml) | Storage limits, Data API settings, and Edge Function configuration. |
+| [`supabase/migrations/`](supabase/migrations/) | Four SQL migrations covering the expense tables and RLS, the private bucket and its policies, the monthly category helper, and the dashboard summary. |
+| [`supabase/functions/generate-expense-report/`](supabase/functions/generate-expense-report/) | The date-range CSV endpoint used by Reports. |
+| [`supabase/functions/_shared/`](supabase/functions/_shared/) | CSV escaping and date-range validation. |
+| [`supabase/functions/export-expenses/`](supabase/functions/export-expenses/) | The scaffold's monthly CSV endpoint. |
+| [`ExpenseHub_Supabase_Workbook.docx`](ExpenseHub_Supabase_Workbook.docx) | The workbook that guided the implementation. |
 
-After connecting, use two accounts to check that the second account cannot read or change the first account's expense rows, open its receipt paths, or include its expenses in a CSV export.
+## Moving to another Supabase project
 
-## Private receipt storage
+For a fresh project, the setup commands recreate the schema, policies, and empty bucket, then deploy the report endpoint. Use the destination project's publishable key in the browser and function configuration.
 
-The `receipts` bucket is private. The database stores the object key in `receipt_path` using the form `<user-uuid>/<expense-uuid>/<random-uuid>.<extension>`. Storage sets `owner_id` from the uploader's session. Browser file validation gives immediate feedback, and the bucket enforces the same size and MIME limits for direct uploads.
+To move an existing installation, export and restore the expense data and Auth users, then transfer the receipt files through Storage or an S3-compatible tool. Preserve user and expense IDs, object keys, and Storage ownership so existing references and access policies continue to work. Test a migrated receipt with a normal user session before switching the frontend to the destination. [Supabase backup restore](https://supabase.com/docs/guides/platform/migrating-within-supabase/dashboard-restore) · [Storage ownership](https://supabase.com/docs/guides/storage/security/ownership)
 
-The original migration installs the bucket and its object policies. `supabase/config.toml` declares the current bucket settings. Use `npx supabase seed buckets --remote` with the linked project to apply them through Storage, or check them in **Storage → receipts → Edit bucket**. [Supabase bucket configuration](https://supabase.com/docs/guides/local-development/database-migrations)
+## Verify with two accounts
 
-| Policy on `storage.objects` | What it checks |
-| --- | --- |
-| INSERT | `WITH CHECK` validates the new object. The first folder must match `auth.uid()`, and the second must identify an expense that belongs to that user. |
-| SELECT | `USING` limits listing, downloads, and signed URL creation to the caller's folder and objects they own. |
-| DELETE | `USING` applies the same ownership checks to removal. |
+Use separate browser profiles and synthetic records.
 
-Every policy applies to authenticated users in the `receipts` bucket. Uploads create a new UUID key with `upsert: false`, so they need only INSERT permission. A signed link grants access to anyone who has it until it expires. Test with two normal user sessions because elevated credentials bypass these policies. [Supabase Storage access control](https://supabase.com/docs/guides/storage/security/access-control)
-
-The expense row holds one active receipt key. To replace a receipt, the app uploads a new object, switches the row to the new key, and then removes the old object. Removing a receipt clears the row's key first. Deleting an expense removes its row first. If a cleanup request fails, **Retry receipt cleanup** remains available in the same browser tab after a refresh. The retry checks the row again before deleting a file.
-
-## Dashboard and database function
-
-React sends the first and last dates of the selected month to `get_expense_summary` through `supabase.rpc()`. PostgreSQL computes the sum, count, maximum, and category totals. A separate query returns up to five rows from the same date range. Both calls use the signed-in session. The summary function runs with `SECURITY INVOKER`, so existing row-level security applies. [Supabase database functions](https://supabase.com/docs/guides/database/functions)
-
-## CSV reports
-
-`generate-expense-report` accepts a POST body with `start_date` and `end_date` as `YYYY-MM-DD` dates. The gateway verifies the JWT. The handler checks the user with `auth.getUser()` and forwards the caller's token to the Data API. The request body supplies only the date range.
-
-The query orders by expense date and ID and requests at most 501 rows. The extra row detects an oversized report, and the exact count protects against a lower Data API limit silently trimming the CSV. Keep the Data API maximum at 501 or higher. Invalid dates return 400, unsigned requests return 401, and ranges matching more than 500 expenses return 413. A valid range with zero expenses downloads the header row.
-
-The result includes `Title,Category,Amount,Date`. Quoting preserves commas, quotes, and newlines. A leading apostrophe neutralizes formula-like values in spreadsheets. The browser downloads the response as `expenses.csv` and releases the temporary object URL. [Invoking Edge Functions](https://supabase.com/docs/reference/javascript/functions-invoke)
+1. Create categories and expenses as account A. Account B's expense list, Dashboard totals, and CSV should reflect B's own records. Direct SDK attempts to read or change A's rows as B should return no rows or an error.
+2. Upload a receipt as A, then preview, replace, and remove it. Storage should reject B's download and signed URL requests for A's receipt. Try an unsupported file type and a file larger than 5 MiB.
+3. Switch the Dashboard to an empty month. Check that totals are zero and the chart and recent list show empty states.
+4. Export a date range containing commas, quotes, newlines, and formula-like titles. Verify the CSV preserves the text as cells. A range with 500 rows downloads successfully, while 501 returns the range-limit message.
