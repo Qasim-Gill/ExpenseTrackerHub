@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { listCategories } from '../categories/api.js'
+import { receiptAccept, validateReceipt } from '../receipts/api.js'
+import { attachExpenseReceipt, deleteExpenseWithReceipt, removeExpenseReceipt } from '../receipts/expenseReceipts.js'
+import ReceiptPreview from '../receipts/ReceiptPreview.jsx'
 import { listAll, useCrudPage } from '../useCrudPage.js'
-import { createExpense, deleteExpense, EXPENSE_PAGE_SIZE, fetchExpenses, updateExpense } from './api.js'
+import { createExpense, EXPENSE_PAGE_SIZE, fetchExpenses, updateExpense } from './api.js'
 import ExpenseFilters from './ExpenseFilters.jsx'
 
 const loadCategories = () => listAll(listCategories)
@@ -29,11 +32,11 @@ function newExpense() {
 
 function describeError(error) {
   if (error.code === '23503') return 'The selected category is unavailable. Reload and choose another category.'
-  if (error.code === 'PGRST116') return 'This expense is no longer available. Reload the list and try again.'
+  if (error.code === 'PGRST116') return 'This expense changed or is no longer available. Reload the list and try again.'
   return error.message
 }
 
-export default function ExpensesPage() {
+export default function ExpensesPage({ receiptCleanup }) {
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState(initialQuery)
   const trimmedSearch = search.trim()
@@ -45,7 +48,11 @@ export default function ExpensesPage() {
     useCrudPage(loadCategories)
   const [editing, setEditing] = useState(null)
   const [draft, setDraft] = useState(newExpense)
+  const [receiptFile, setReceiptFile] = useState(null)
+  const [receiptError, setReceiptError] = useState('')
+  const [preview, setPreview] = useState(null)
   const titleInput = useRef(null)
+  const receiptInput = useRef(null)
   const count = page.data?.count ?? 0
   const totalPages = Math.ceil(count / EXPENSE_PAGE_SIZE)
   const lastPage = Math.max(0, totalPages - 1)
@@ -85,10 +92,35 @@ export default function ExpensesPage() {
   function resetForm() {
     setEditing(null)
     setDraft(newExpense())
+    clearReceiptInput()
+  }
+
+  function clearReceiptInput() {
+    if (receiptInput.current) receiptInput.current.value = ''
+    setReceiptFile(null)
+    setReceiptError('')
+  }
+
+  function chooseReceipt(event) {
+    const file = event.target.files[0] ?? null
+    setReceiptFile(file)
+    setReceiptError('')
+    if (file) {
+      try {
+        validateReceipt(file)
+      } catch (error) {
+        setReceiptError(error.message)
+      }
+    }
+  }
+
+  function closeExpensePreview(expenseId) {
+    setPreview((current) => current?.id === expenseId ? null : current)
   }
 
   async function submit(event) {
     event.preventDefault()
+    if (receiptError) return
     const title = draft.title.trim()
     const amount = Number(draft.amount)
     if (!title || !draft.category_id || !draft.expense_date || !Number.isFinite(amount) || amount <= 0) {
@@ -104,15 +136,32 @@ export default function ExpensesPage() {
       description: draft.description.trim() || null,
       expense_date: draft.expense_date,
     }
-    const saved = editing
-      ? await page.mutate(() => updateExpense(editing, payload), 'Expense updated.', describeError)
-      : await page.mutate(() => createExpense(payload), 'Expense created.', describeError)
-    if (saved) resetForm()
+    let attachmentError
+    const saved = await page.mutate(async () => {
+      const expense = editing ? await updateExpense(editing.id, payload) : await createExpense(payload)
+      if (receiptFile) {
+        closeExpensePreview(expense.id)
+        try {
+          receiptCleanup.remember(await attachExpenseReceipt(expense.id, editing?.receipt_path ?? null, receiptFile))
+        } catch (error) {
+          receiptCleanup.remember(error.cleanup)
+          attachmentError = describeError(error)
+        }
+      }
+    }, editing ? 'Expense updated.' : 'Expense created.', describeError)
+
+    if (saved) {
+      resetForm()
+      if (attachmentError) {
+        page.setActionError(`Expense saved. The receipt change could not be confirmed. ${attachmentError} Check the expense before retrying.`)
+      }
+    }
   }
 
   function edit(expense) {
     page.clearFeedback()
-    setEditing(expense.id)
+    setEditing(expense)
+    clearReceiptInput()
     setDraft({
       title: expense.title,
       category_id: expense.category_id,
@@ -123,10 +172,31 @@ export default function ExpensesPage() {
     titleInput.current.focus()
   }
 
+  async function changeStoredReceipt(expense, operation, message) {
+    closeExpensePreview(expense.id)
+    return page.mutate(async () => {
+      try {
+        receiptCleanup.remember(await operation(expense.id, expense.receipt_path))
+      } catch (error) {
+        receiptCleanup.remember(error.cleanup)
+        page.reload()
+        throw error
+      }
+    }, message, describeError)
+  }
+
   async function remove(expense) {
     if (!window.confirm(`Delete the expense "${expense.title}"?`)) return
-    const deleted = await page.mutate(() => deleteExpense(expense.id), 'Expense deleted.', describeError)
-    if (deleted && editing === expense.id) resetForm()
+    const deleted = await changeStoredReceipt(expense, deleteExpenseWithReceipt, 'Expense deleted.')
+    if (deleted && editing?.id === expense.id) resetForm()
+  }
+
+  async function removeReceipt(expense) {
+    if (!window.confirm(`Remove the receipt for "${expense.title}"?`)) return
+    const removed = await changeStoredReceipt(expense, removeExpenseReceipt, 'Receipt removed.')
+    if (removed && editing?.id === expense.id) {
+      setEditing((current) => ({ ...current, receipt_path: null }))
+    }
   }
 
   return (
@@ -135,6 +205,15 @@ export default function ExpensesPage() {
       {page.pending && <p role="status">Saving changes…</p>}
       {page.success && <p className="notice success" role="status">{page.success}</p>}
       {page.actionError && <p className="notice error" role="alert">{page.actionError}</p>}
+      {receiptCleanup.count > 0 && (
+        <div className="notice warning">
+          <p role="status">Receipt cleanup is pending for {receiptCleanup.count === 1 ? 'one file' : `${receiptCleanup.count} files`}.</p>
+          <button disabled={page.pending} onClick={() => page.mutate(receiptCleanup.retry, 'Receipt cleanup complete.', describeError)}>
+            Retry receipt cleanup
+          </button>
+        </div>
+      )}
+      {preview && <ReceiptPreview key={preview.receipt_path} expense={preview} close={() => setPreview(null)} />}
       <div className="workspace-grid expense-workspace">
         <section className="panel" aria-labelledby="expense-form-heading">
           <h2 id="expense-form-heading">{editing ? 'Edit expense' : 'New expense'}</h2>
@@ -175,8 +254,23 @@ export default function ExpensesPage() {
                 Description (optional)
                 <textarea name="description" value={draft.description} onChange={change} rows={3} />
               </label>
+              <div className="form-field">
+                <label htmlFor="expense-receipt">{editing?.receipt_path ? 'Replace receipt (optional)' : 'Receipt (optional)'}</label>
+                <input
+                  id="expense-receipt"
+                  type="file"
+                  ref={receiptInput}
+                  accept={receiptAccept}
+                  onChange={chooseReceipt}
+                  aria-describedby={receiptError ? 'receipt-help receipt-file-error' : 'receipt-help'}
+                  aria-invalid={!!receiptError || undefined}
+                />
+                <p className="field-help" id="receipt-help">JPEG, PNG, or PDF up to 5 MiB.</p>
+                {receiptError && <p className="field-help" id="receipt-file-error" role="alert">{receiptError}</p>}
+                {receiptFile && <button type="button" className="clear-file" onClick={clearReceiptInput}>Clear selected file</button>}
+              </div>
               <div className="actions">
-                <button type="submit" disabled={page.pending || categoriesLoading || !categories?.length}>{editing ? 'Save expense' : 'Add expense'}</button>
+                <button type="submit" disabled={page.pending || categoriesLoading || !categories?.length || !!receiptError}>{editing ? 'Save expense' : 'Add expense'}</button>
                 {editing && <button type="button" disabled={page.pending} onClick={resetForm}>Cancel</button>}
               </div>
             </fieldset>
@@ -229,6 +323,12 @@ export default function ExpensesPage() {
                               <button disabled={busy} aria-label={`Edit ${expense.title}`} onClick={() => edit(expense)}>Edit</button>
                               <button disabled={busy} className="danger" aria-label={`Delete ${expense.title}`} onClick={() => remove(expense)}>Delete</button>
                             </div>
+                            {expense.receipt_path && (
+                              <div className="actions receipt-actions">
+                                <button disabled={busy} aria-label={`View receipt for ${expense.title}`} onClick={() => setPreview(expense)}>View receipt</button>
+                                <button disabled={busy} className="danger" aria-label={`Remove receipt for ${expense.title}`} onClick={() => removeReceipt(expense)}>Remove receipt</button>
+                              </div>
+                            )}
                           </td>
                         </tr>
                       ))}

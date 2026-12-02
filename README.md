@@ -61,7 +61,23 @@ The migrations create user-owned tables, enable row-level security, install the 
 | --- | --- |
 | Categories | List, create, rename, and delete. Move or delete all expenses in a category before deleting it. |
 | Expenses | List, create, edit, and delete. Pass `category_id`, `title`, `amount`, and `expense_date` (YYYY-MM-DD). `description` and `receipt_path` are optional. The amount is stored to two decimal places in one currency. |
-| Receipts | Upload using `session.user.id` and the saved expense ID, then save the returned object key as `receipt_path` on the expense. Pass that key to download or delete the receipt. PDF, JPEG, PNG, and WebP files up to 10 MiB are allowed. Delete receipts through Storage when removing an expense. |
+| Receipts | Attach or replace from the expense form. Use **View receipt** to open a signed link valid for 60 seconds, or **Remove receipt** to detach the file. JPEG, PNG, and PDF files up to 5 MiB (5,242,880 bytes) are allowed. |
 | Reports | Pass a month such as `2026-12` to `getMonthlySpending` for counts and totals by category. `exportMonthlyExpenses` returns a CSV Blob for the UI to download. |
 
 After connecting, use two accounts to check that the second account cannot read or change the first account's expense rows, open its receipt paths, or include its expenses in a CSV export.
+
+## Private receipt storage
+
+The `receipts` bucket is private. The database stores the object key in `receipt_path` using the form `<user-uuid>/<expense-uuid>/<random-uuid>.<extension>`. Storage sets `owner_id` from the uploader's session. Browser file validation gives immediate feedback, and the bucket enforces the same size and MIME limits for direct uploads.
+
+The original migration installs the bucket and its object policies. `supabase/config.toml` declares the current bucket settings. Use `npx supabase seed buckets --remote` with the linked project to apply them through Storage, or check them in **Storage → receipts → Edit bucket**. [Supabase bucket configuration](https://supabase.com/docs/guides/local-development/database-migrations)
+
+| Policy on `storage.objects` | What it checks |
+| --- | --- |
+| INSERT | `WITH CHECK` validates the new object. The first folder must match `auth.uid()`, and the second must identify an expense that belongs to that user. |
+| SELECT | `USING` limits listing, downloads, and signed URL creation to the caller's folder and objects they own. |
+| DELETE | `USING` applies the same ownership checks to removal. |
+
+Every policy applies to authenticated users in the `receipts` bucket. Uploads create a new UUID key with `upsert: false`, so they need only INSERT permission. A signed link grants access to anyone who has it until it expires. Test with two normal user sessions because elevated credentials bypass these policies. [Supabase Storage access control](https://supabase.com/docs/guides/storage/security/access-control)
+
+The expense row holds one active receipt key. To replace a receipt, the app uploads a new object, switches the row to the new key, and then removes the old object. Removing a receipt clears the row's key first. Deleting an expense removes its row first. If a cleanup request fails, **Retry receipt cleanup** remains available in the same browser tab after a refresh. The retry checks the row again before deleting a file.

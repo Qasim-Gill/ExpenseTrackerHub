@@ -1,5 +1,10 @@
 project_id = "expenseHub"
 
+[storage.buckets.receipts]
+public = false
+file_size_limit = "5MiB"
+allowed_mime_types = ["image/jpeg", "image/png", "application/pdf"]
+
 [functions.export-expenses]
 verify_jwt = true
 entrypoint = "./functions/export-expenses/index.js"

@@ -60,8 +60,23 @@ export function updateExpense(id, changes) {
   )
 }
 
-export function deleteExpense(id) {
+export function getExpenseReceipt(id) {
   return readResult(
-    getSupabase().from('expenses').delete().eq('id', id).select('id').single(),
+    getSupabase().from('expenses').select('receipt_path').eq('id', id).maybeSingle(),
   )
+}
+
+function whereReceipt(query, path) {
+  return path === null ? query.is('receipt_path', null) : query.eq('receipt_path', path)
+}
+
+export function updateExpenseReceipt(id, previousPath, receiptPath) {
+  const query = getSupabase().from('expenses').update({ receipt_path: receiptPath }).eq('id', id)
+  return readResult(whereReceipt(query, previousPath).select('id').single())
+}
+
+export function deleteExpense(id, previousPath) {
+  let query = getSupabase().from('expenses').delete().eq('id', id)
+  if (previousPath !== undefined) query = whereReceipt(query, previousPath)
+  return readResult(query.select('id').single())
 }

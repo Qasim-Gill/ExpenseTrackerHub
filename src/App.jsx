@@ -3,6 +3,7 @@ import AuthForm from './features/auth/AuthForm.jsx'
 import { useSession } from './features/auth/useSession.js'
 import CategoriesPage from './features/categories/CategoriesPage.jsx'
 import ExpensesPage from './features/expenses/ExpensesPage.jsx'
+import { useReceiptCleanup } from './features/receipts/useReceiptCleanup.js'
 import { supabase } from './lib/supabase.js'
 
 function AuthLayout({ children }) {
@@ -19,10 +20,11 @@ function Account() {
 
   if (session === undefined) return <AuthLayout><p role="status">Loading session…</p></AuthLayout>
   if (!session) return <AuthLayout><AuthForm /></AuthLayout>
-  return <Workspace key={session.user.id} email={session.user.email} />
+  return <Workspace key={session.user.id} userId={session.user.id} email={session.user.email} />
 }
 
-function Workspace({ email }) {
+function Workspace({ userId, email }) {
+  const receiptCleanup = useReceiptCleanup(userId)
   const [error, setError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
   const [hash, setHash] = useState(() => window.location.hash)
@@ -61,7 +63,7 @@ function Workspace({ email }) {
         </div>
       </header>
       {error && <p className="notice error" role="alert">{error}</p>}
-      <main>{showCategories ? <CategoriesPage /> : <ExpensesPage />}</main>
+      <main>{showCategories ? <CategoriesPage /> : <ExpensesPage receiptCleanup={receiptCleanup} />}</main>
     </div>
   )
 }

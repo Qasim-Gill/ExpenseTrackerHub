@@ -292,6 +292,32 @@ button.danger {
   background: #f9e6e6;
 }
 
+.notice.warning {
+  color: #653e15;
+  background: #fff3de;
+}
+
+.notice.warning p {
+  margin: 0 0 0.55rem;
+}
+
+.receipt-preview {
+  margin-top: 1rem;
+}
+
+.receipt-actions {
+  margin-top: 0.4rem;
+}
+
+.field-help {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.clear-file {
+  justify-self: start;
+}
+
 @media (max-width: 60rem) {
   .expense-workspace {
     grid-template-columns: minmax(0, 1fr);
